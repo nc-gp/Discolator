@@ -1,6 +1,7 @@
 #pragma once
 
 #include <windows.h>
+#include <shellapi.h>
 
 struct ID3D11Device;
 struct ID3D11DeviceContext;
@@ -26,12 +27,23 @@ public:
     void StartDrag();   // remember cursor/window origin
     void UpdateDrag();  // move OS window to follow cursor
     void EndDrag();     // done
+    void Minimize();    // hide to tray
+    void Restore();     // restore from tray
 
 private:
     bool CreateDevice();
     void DestroyDevice();
     void CreateRenderTarget();
     void DestroyRenderTarget();
+    void AddTrayIcon();
+    void RemoveTrayIcon();
+    void ShowTrayMenu();
+    void MeasureTrayMenuItem(MEASUREITEMSTRUCT* mis);
+    void DrawTrayMenuItem(const DRAWITEMSTRUCT* dis);
+
+    static constexpr UINT WM_TRAYICON = WM_APP +1;
+    static constexpr UINT TRAY_ID_SHOW = 1;
+    static constexpr UINT TRAY_ID_EXIT = 2;
 
     static LRESULT CALLBACK WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
@@ -44,6 +56,10 @@ private:
 
     bool         minimized_ = false;
     bool         occluded_ = false;
+    bool         hidden_ = false;
+    bool         trayAdded_ = false;
+    UINT         taskbarCreatedMsg_ = 0;
+    HFONT        trayFont_ = nullptr;
     unsigned int resizeWidth_ = 0;
     unsigned int resizeHeight_ = 0;
 

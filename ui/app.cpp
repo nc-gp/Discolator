@@ -104,6 +104,17 @@ namespace
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
+        const float btn = ImGui::GetFrameHeight();
+        {
+            const ImVec2 saved = ImGui::GetCursorPos();
+            ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - btn,
+                                       ImGui::GetStyle().WindowPadding.y));
+            if (ImGui::Button("-", ImVec2(btn, btn)) && Window::Active())
+                Window::Active()->Minimize();
+            ImGui::SetCursorPos(saved);
+        }
+
+
         {
             ScopedTitleFont title;
             ImGui::TextColored(kAccent, "Discolator");
@@ -121,7 +132,8 @@ namespace
         const float  dot = ImGui::GetFontSize() * 0.28f;
         const float  gap = ImGui::GetFontSize() * 0.45f;
         const float  textW = ImGui::CalcTextSize(chip).x;
-        const float  right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const float  right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x
+                   - btn - ImGui::GetStyle().ItemSpacing.x;
         const float  midY = (titleMin.y + titleMax.y) * 0.5f;
         const ImU32  col = running > 0 ? IM_COL32(115, 217, 140, 255) : IM_COL32(125, 135, 180, 255);
 
@@ -387,6 +399,23 @@ void AppShutdown()
     g.downloader.Cancel();     // don't leave a download thread behind
     g.sim.StopAll();           // also removes the fake exes if "delete on stop" is on
     g.config.Save();
+}
+
+void AppBackgroundTick()
+{
+    AppInit();
+
+    g.sim.deleteOnStop = g.config.deleteOnStop;
+    g.sim.Update();            // exited processes + auto-stop timers
+
+    std::string message;
+    bool        success = false;
+    if (g.downloader.PollFinished(message, success))
+    {
+        if (success)
+            ReloadGames();
+        g.sim.SetStatus(message, !success);
+    }
 }
 
 void AppFrame()

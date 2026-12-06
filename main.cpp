@@ -25,8 +25,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     while (window.PumpMessages())
     {
         if (!window.BeginFrame())
-            continue;           // minimized or hidden: nothing to draw
-
+        {
+            AppBackgroundTick();    // minimized or hidden: no drawing, but keep sessions/timers running
+            continue;
+        }
         AppFrame();
         window.EndFrame(clearColor);
     }
