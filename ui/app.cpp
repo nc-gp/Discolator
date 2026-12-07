@@ -19,6 +19,8 @@
 #include "particles.h"
 #include "../game/simulator.h"
 
+#pragma comment(lib, "advapi32.lib")
+
 namespace
 {
     struct AppState
@@ -38,8 +40,38 @@ namespace
         int                 selected = -1;  // index into games (not into filtered)
 
         float               footerHeight = 0;  // measured every frame: height of everything below the list
+        bool                autostart = false;   // "start with Windows" (stored in the registry, not in config)
     };
     AppState g;
+
+    // ---- autostart (HKCU Run)
+    const wchar_t* const kRunKey   = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+    const wchar_t* const kRunValue = L"Discolator";
+
+    bool IsAutostartEnabled()
+    {
+        return RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ,
+                        nullptr, nullptr, nullptr) == ERROR_SUCCESS;
+    }
+
+    void SetAutostart(bool enable)
+    {
+        HKEY key = nullptr;
+        if (RegOpenKeyExW(HKEY_CURRENT_USER, kRunKey, 0, KEY_SET_VALUE, &key) != ERROR_SUCCESS)
+            return;
+
+        if (enable)
+        {
+            const std::wstring cmd = L"\"" + paths::ExePath().wstring() + L"\" --tray";
+            RegSetValueExW(key, kRunValue, 0, REG_SZ, reinterpret_cast<const BYTE*>(cmd.c_str()),
+                           (DWORD)((cmd.size() + 1) * sizeof(wchar_t)));
+        }
+    else
+    {
+        RegDeleteValueW(key, kRunValue);
+    }
+        RegCloseKey(key);
+    }
 
     // ---- colors
     const ImVec4 kGood(0.45f, 0.85f, 0.55f, 1.0f);
@@ -104,6 +136,17 @@ namespace
     {
         ImDrawList* dl = ImGui::GetWindowDrawList();
 
+        const float btn = ImGui::GetFrameHeight();
+        {
+            const ImVec2 saved = ImGui::GetCursorPos();
+            ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - btn,
+                                       ImGui::GetStyle().WindowPadding.y));
+            if (ImGui::Button("-", ImVec2(btn, btn)) && Window::Active())
+                Window::Active()->Minimize();
+            ImGui::SetCursorPos(saved);
+        }
+
+
         {
             ScopedTitleFont title;
             ImGui::TextColored(kAccent, "Discolator");
@@ -121,7 +164,8 @@ namespace
         const float  dot = ImGui::GetFontSize() * 0.28f;
         const float  gap = ImGui::GetFontSize() * 0.45f;
         const float  textW = ImGui::CalcTextSize(chip).x;
-        const float  right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x;
+        const float  right = ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x
+                   - btn - ImGui::GetStyle().ItemSpacing.x;
         const float  midY = (titleMin.y + titleMax.y) * 0.5f;
         const ImU32  col = running > 0 ? IM_COL32(115, 217, 140, 255) : IM_COL32(125, 135, 180, 255);
 
@@ -311,6 +355,9 @@ namespace
 
             changed |= ImGui::Checkbox("Hide taskbar button (experimental)", &c.hideTaskbar);
 
+            if (ImGui::Checkbox("Start with Windows (minimized to tray)", &g.autostart))
+                SetAutostart(g.autostart);
+
             ImGui::AlignTextToFramePadding();
             ImGui::Text("Auto-stop after");
             ImGui::SameLine();
@@ -379,6 +426,9 @@ void AppInit()
     g.initialized = true;
 
     g.config = Config::Load();
+    g.autostart = IsAutostartEnabled();
+    if (g.autostart)
+        SetAutostart(true);   // refresh the path in case the exe was moved
     ReloadGames();
 }
 
@@ -387,6 +437,23 @@ void AppShutdown()
     g.downloader.Cancel();     // don't leave a download thread behind
     g.sim.StopAll();           // also removes the fake exes if "delete on stop" is on
     g.config.Save();
+}
+
+void AppBackgroundTick()
+{
+    AppInit();
+
+    g.sim.deleteOnStop = g.config.deleteOnStop;
+    g.sim.Update();            // exited processes + auto-stop timers
+
+    std::string message;
+    bool        success = false;
+    if (g.downloader.PollFinished(message, success))
+    {
+        if (success)
+            ReloadGames();
+        g.sim.SetStatus(message, !success);
+    }
 }
 
 void AppFrame()

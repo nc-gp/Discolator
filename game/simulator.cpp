@@ -10,6 +10,8 @@ namespace fs = std::filesystem;
 
 namespace
 {
+    constexpr int kDetectionGraceSeconds = 6;   // allow a few seconds for Discord to notice the fake exe and update its status
+    
     // The exe may still be locked for a moment after the process ended.
     void RemoveWithRetry(const fs::path& dir)
     {
@@ -165,7 +167,7 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
     if (autoStopSeconds > 0)
     {
         s.hasEnd = true;
-        s.endAt = s.started + std::chrono::seconds(autoStopSeconds);
+        s.endAt = s.started + std::chrono::seconds(autoStopSeconds + kDetectionGraceSeconds);
     }
     sessions_.push_back(std::move(s));
 

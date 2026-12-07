@@ -11,8 +11,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     if (stub.stub)
         return RunStub(stub);
 
+    const bool startInTray = wcsstr(GetCommandLineW(), L"--tray") != nullptr;
+
     Window window;
-    if (!window.Create(L"Discolator", 580, 800))
+    if (!window.Create(L"Discolator", 580, 800, startInTray))
     {
         MessageBoxW(nullptr, L"Could not create the window / Direct3D device.", L"Discolator", MB_ICONERROR);
         return 1;
@@ -25,8 +27,10 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     while (window.PumpMessages())
     {
         if (!window.BeginFrame())
-            continue;           // minimized or hidden: nothing to draw
-
+        {
+            AppBackgroundTick();    // minimized or hidden: no drawing, but keep sessions/timers running
+            continue;
+        }
         AppFrame();
         window.EndFrame(clearColor);
     }
