@@ -11,7 +11,7 @@ struct ID3D11RenderTargetView;
 class Window
 {
 public:
-    bool Create(const wchar_t* title, int width, int height);
+    bool Create(const wchar_t* title, int width, int height, bool startInTray = false);
     void Destroy();
 
     // Handles Windows messages. Returns false once the window was closed.

@@ -37,7 +37,7 @@ namespace
     }
 }
 
-bool Window::Create(const wchar_t* title, int width, int height)
+bool Window::Create(const wchar_t* title, int width, int height, bool startInTray)
 {
     ImGui_ImplWin32_EnableDpiAwareness();
 
@@ -72,8 +72,17 @@ bool Window::Create(const wchar_t* title, int width, int height)
         return false;
     }
 
-    ShowWindow(hwnd_, SW_SHOWDEFAULT);
-    UpdateWindow(hwnd_);
+    if (startInTray)
+    {
+        // Autostart: never show the window
+        AddTrayIcon();
+        hidden_ = true;
+    }
+    else
+    {
+        ShowWindow(hwnd_, SW_SHOWDEFAULT);
+        UpdateWindow(hwnd_);
+    }
 
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
