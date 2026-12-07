@@ -69,9 +69,23 @@
     <ClInclude Include="downloader.h">
       <Filter>Pliki nagłówkowe</Filter>
     </ClInclude>
+    <ClInclude Include="resource.h">
+      <Filter>Pliki nagłówkowe</Filter>
+    </ClInclude>
     <ClInclude Include="ui\fonts.h">
       <Filter>Pliki nagłówkowe</Filter>
     </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Discolator.rc">
+      <Filter>Pliki zasobów</Filter>
+    </ResourceCompile>
+    <None Include="res\discolator.svg">
+      <Filter>Pliki zasobów</Filter>
+    </None>
+    <None Include="res\discolator.ico">
+      <Filter>Pliki zasobów</Filter>
+    </None>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="libs\imgui\imgui.cpp">

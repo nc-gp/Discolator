@@ -1,6 +1,7 @@
 #include "window.h"
 #include "fonts.h"
 #include "theme.h"
+#include "../resource.h"
 
 #include "imgui.h"
 #include "imgui_impl_win32.h"
@@ -41,8 +42,10 @@ bool Window::Create(const wchar_t* title, int width, int height, bool startInTra
 {
     ImGui_ImplWin32_EnableDpiAwareness();
 
+    const HICON appIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APPICON));
+
     wc_ = { sizeof(wc_), CS_CLASSDC, WndProc, 0, 0, GetModuleHandleW(nullptr),
-            nullptr, LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))  /* IDC_ARROW */, nullptr, nullptr, L"DiscolatorWindow", nullptr };
+            appIcon, LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))  /* IDC_ARROW */, nullptr, nullptr, L"DiscolatorWindow", appIcon };
     RegisterClassExW(&wc_);
 
     const float dpiScale = ImGui_ImplWin32_GetDpiScaleForMonitor(
@@ -336,7 +339,7 @@ void Window::AddTrayIcon()
     nid.uID = 1;
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAYICON;
-    nid.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    nid.hIcon = LoadIconW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APPICON));
     wcscpy_s(nid.szTip, L"Discolator");
     trayAdded_ = Shell_NotifyIconW(NIM_ADD, &nid) == TRUE;
 }

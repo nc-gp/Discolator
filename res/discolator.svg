@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <clipPath id="ballclip"><circle cx="176" cy="78" r="28"/></clipPath>
+  </defs>
+  <g id="icon">
+<rect x="0" y="0" width="256" height="256" rx="56" fill="#14142e"/><rect x="1.5" y="1.5" width="253" height="253" rx="54.5" fill="none" stroke="#3b3fa8" stroke-width="3"/><g opacity="0.28" transform="translate(-14,12)" fill="#9aa0ff"><rect x="53" y="112" width="150" height="70" rx="35"/><ellipse cx="80" cy="178" rx="30" ry="38"/><ellipse cx="176" cy="178" rx="30" ry="38"/></g><g fill="#7c83ff"><rect x="53" y="112" width="150" height="70" rx="35"/><ellipse cx="80" cy="178" rx="30" ry="38"/><ellipse cx="176" cy="178" rx="30" ry="38"/></g><g fill="#14142e"><rect x="78" y="144" width="20" height="7" rx="2"/><rect x="84.5" y="137.5" width="7" height="20" rx="2"/><circle cx="168" cy="140" r="6.5"/><circle cx="183" cy="154" r="6.5"/></g><line x1="176" y1="18" x2="176" y2="50" stroke="#9aa0ff" stroke-width="3" stroke-linecap="round"/><circle cx="176" cy="78" r="28" fill="#dfe1ff"/><g clip-path="url(#ballclip)" fill="none" stroke="#7c83ff" stroke-width="1.5"><line x1="140" y1="64" x2="212" y2="64"/><line x1="140" y1="78" x2="212" y2="78"/><line x1="140" y1="92" x2="212" y2="92"/><ellipse cx="176" cy="78" rx="10" ry="28"/><ellipse cx="176" cy="78" rx="21" ry="28"/></g><path d="M222 44 L225 53 L234 56 L225 59 L222 68 L219 59 L210 56 L219 53Z" fill="#c9ccff"/><path d="M124 62 L126 68 L132 70 L126 72 L124 78 L122 72 L116 70 L122 68Z" fill="#a78bfa"/><path d="M214 100 L215.5 104 L219.5 105.5 L215.5 107 L214 111 L212.5 107 L208.5 105.5 L212.5 104Z" fill="#a78bfa"/>
+  </g>
+</svg>

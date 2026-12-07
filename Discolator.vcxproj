@@ -128,6 +128,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="downloader.h" />
+    <ClInclude Include="resource.h" />
     <ClInclude Include="game\simulator.h" />
     <ClInclude Include="game\stub.h" />
     <ClInclude Include="ui\app.h" />
@@ -146,6 +147,13 @@
     <ClInclude Include="ui\particles.h" />
     <ClInclude Include="ui\theme.h" />
     <ClInclude Include="ui\window.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Discolator.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="res\discolator.svg" />
+    <None Include="res\discolator.ico" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="downloader.cpp" />
