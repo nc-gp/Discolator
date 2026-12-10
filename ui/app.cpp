@@ -41,6 +41,11 @@ namespace
 
         float               footerHeight = 0;  // measured every frame: height of everything below the list
         bool                autostart = false;   // "start with Windows" (stored in the registry, not in config)
+        char                customName[128] = {};
+        char                customExe[128] = {};
+        bool                customManifest = false;
+        char                customAppId[16] = {};
+        char                customManifestText[1024] = {};
     };
     AppState g;
 
@@ -107,6 +112,7 @@ namespace
     {
         const auto file = paths::GameListCacheFile();
         GameListResult r = LoadGameList(file);
+        AddCustomGames(r, paths::CustomGamesFile());
         g.games = std::move(r.games);
         g.loadError = std::move(r.error);
         g.loadInfo = std::to_string(g.games.size()) + " games  (" + std::to_string(r.entryCount) +
@@ -254,7 +260,14 @@ namespace
     {
         ImGui::Spacing();
         if (g.selected >= 0)
-            ImGui::TextDisabled("Will create: games\\%s", paths::ToUtf8(g.games[g.selected].RelativeExePath()).c_str());
+        {
+            const Game& sel = g.games[g.selected];
+            if (!sel.steamAppId.empty())
+            ImGui::TextDisabled("Steam game (AppID %s): exe goes to steamapps\\common\\%s",
+                sel.steamAppId.c_str(), paths::ToUtf8(sel.RelativeExePath()).c_str());
+                else
+                    ImGui::TextDisabled("Will create: games\\%s", paths::ToUtf8(sel.RelativeExePath()).c_str());
+        }
         else
             ImGui::TextDisabled("Select a game (double-click to start it).");
 
@@ -383,6 +396,52 @@ namespace
                 {
                     c.Sanitize();
                     changed = true;
+                }
+            }
+
+            if (ImGui::CollapsingHeader("Add custom game"))
+            {
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                ImGui::InputTextWithHint("##customName", "Game name (e.g. Marathon)", g.customName, sizeof(g.customName));
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                ImGui::InputTextWithHint("##customExe", "Exe path (e.g. Marathon.exe or x64\\Marathon.exe)", g.customExe, sizeof(g.customExe));
+
+                ImGui::Checkbox("Create Steam manifest (needed by some quests)", &g.customManifest);
+                if (g.customManifest)
+                {
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    ImGui::InputTextWithHint("##customAppId", "Steam AppID (e.g. 3065800)", g.customAppId, sizeof(g.customAppId));
+                    if (ImGui::SmallButton("Insert template"))
+                    {
+                        Game tmp;
+                        tmp.name = g.customName;
+                        tmp.steamAppId = g.customAppId;
+                        std::snprintf(g.customManifestText, sizeof(g.customManifestText), "%s", tmp.DefaultManifest().c_str());
+                    }
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("Empty = default template");
+                    ImGui::InputTextMultiline("##customManifest", g.customManifestText, sizeof(g.customManifestText),
+                        ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 6));
+                }
+
+                if (ImGui::Button("Add game"))
+                {
+                    std::string error;
+                    if (SaveCustomGame(paths::CustomGamesFile(), g.customName, g.customExe,
+                        g.customManifest ? g.customAppId : "", g.customManifest ? g.customManifestText : "", error))
+                    {
+                        ReloadGames();
+                        g.sim.SetStatus(std::string("Added ") + g.customName + ".", false);
+                        g.customName[0] = '\0';
+                        g.customExe[0] = '\0';
+                        g.customAppId[0] = '\0';
+                        g.customManifestText[0] = '\0';
+                        g.customManifest = false;
+                    }
+                    else
+                    {
+                        g.sim.SetStatus(error, true);
+                    }
                 }
             }
         }

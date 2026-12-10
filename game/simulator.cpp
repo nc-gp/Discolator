@@ -5,13 +5,17 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <fstream>
+#include <iterator>
+
+#pragma comment(lib, "advapi32.lib")
 
 namespace fs = std::filesystem;
 
 namespace
 {
     constexpr int kDetectionGraceSeconds = 6;   // allow a few seconds for Discord to notice the fake exe and update its status
-    
+
     // The exe may still be locked for a moment after the process ended.
     void RemoveWithRetry(const fs::path& dir)
     {
@@ -23,6 +27,41 @@ namespace
                 return;
             Sleep(50);
         }
+    }
+
+    // <Steam>\steamapps from the registry (the main Steam folder).
+    bool FindSteamApps(fs::path& steamApps)
+    {
+        wchar_t buf[1024] = {};
+        DWORD   size = sizeof(buf);
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath",
+            RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
+            return false;
+
+        fs::path p = fs::path(buf).make_preferred() / L"steamapps";
+        std::error_code ec;
+        if (!fs::is_directory(p, ec))
+            return false;
+        steamApps = p;
+        return true;
+    }
+
+    // Removes only what Discolator created in the Steam folder. Never remove_all there.
+    void CleanupSteamExe(const fs::path& exe, const fs::path& gameDir, bool createdFolder)
+    {
+        std::error_code ec;
+        for (int attempt = 0; attempt < 10 && fs::exists(exe, ec); ++attempt)
+        {
+            fs::remove(exe, ec);
+            if (fs::exists(exe, ec))
+                Sleep(50);
+        }
+
+        // fs::remove only deletes EMPTY folders, so a real installation is never touched.
+        for (fs::path p = exe.parent_path(); p != gameDir && p != p.parent_path(); p = p.parent_path())
+            fs::remove(p, ec);
+        if (createdFolder)
+            fs::remove(gameDir, ec);
     }
 }
 
@@ -115,12 +154,51 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
         return false;
     }
 
+    // Normal games live in <program folder>\games. Games with a Steam AppID go to
+    // <Steam>\steamapps\common, with a small appmanifest in <Steam>\steamapps.
+    const bool steam = !game.steamAppId.empty();
+    fs::path baseDir = paths::GamesDir();
+    fs::path manifestPath;
+    if (steam)
+    {
+        fs::path steamApps;
+        if (!FindSteamApps(steamApps))
+        {
+            SetStatus("Steam folder not found (is Steam installed?).", true);
+            return false;
+        }
+        baseDir = steamApps / L"common";
+        manifestPath = steamApps / (L"appmanifest_" +
+            std::wstring(game.steamAppId.begin(), game.steamAppId.end()) + L".acf");
+    }
+
     std::error_code ec;
-    const fs::path exePath = paths::GamesDir() / relative;
+    const fs::path gameDir = baseDir / game.FolderName();
+    const fs::path exePath = baseDir / relative;
+
+    // Never touch a real file in the Steam folder.
+    if (steam && fs::exists(exePath, ec) && fs::file_size(exePath, ec) != fs::file_size(master, ec))
+    {
+        SetStatus("A different file already exists at " + paths::ToUtf8(exePath) + " - not touching it.", true);
+        return false;
+    }
+
+    bool createdFolder = steam && !fs::exists(gameDir, ec);
+
+    // Leftover of a crashed run: the folder holds only our stub exe -> it is ours.
+    if (steam && !createdFolder && fs::exists(exePath, ec))
+    {
+    size_t files = 0;
+    for (const auto& e : fs::recursive_directory_iterator(gameDir, ec))
+        if (e.is_regular_file(ec))
+            ++files;
+    if (files == 1)
+        createdFolder = true;
+    }
     fs::create_directories(exePath.parent_path(), ec);
 
-    // A leftover exe from an older version of the stub: replace it.
-    if (fs::exists(exePath, ec) && fs::file_size(exePath, ec) != fs::file_size(master, ec))
+    // A leftover exe from an older version of the stub: replace it (normal games only).
+    if (!steam && fs::exists(exePath, ec) && fs::file_size(exePath, ec) != fs::file_size(master, ec))
         fs::remove(exePath, ec);
 
     if (!fs::exists(exePath, ec))
@@ -130,9 +208,39 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
             fs::copy_file(master, exePath, ec);                           // fallback: real copy
             if (ec)
             {
+                if (steam)
+                    CleanupSteamExe(exePath, gameDir, createdFolder);
                 SetStatus("Could not create the game exe: " + ec.message(), true);
                 return false;
             }
+        }
+    }
+
+    // Steam manifest. A foreign one is never touched or deleted.
+    bool createdManifest = false;
+    if (steam)
+    {
+        const std::string text = game.manifest.empty() ? game.DefaultManifest() : game.manifest;
+        if (!fs::exists(manifestPath, ec))
+        {
+            std::ofstream out(manifestPath, std::ios::binary | std::ios::trunc);
+            if (!out)
+            {
+                CleanupSteamExe(exePath, gameDir, createdFolder);
+                SetStatus("Could not write the Steam manifest: " + paths::ToUtf8(manifestPath), true);
+                return false;
+            }
+            out << text;
+            out.close();
+            createdManifest = true;
+        }
+        else
+        {
+            // Same content as what we would write = leftover of ours, so we may delete it later.
+            std::ifstream in(manifestPath, std::ios::binary);
+            const std::string existing((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (existing == text)
+                createdManifest = true;
         }
     }
 
@@ -150,6 +258,12 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
     if (!CreateProcessW(exePath.c_str(), cmd.data(), nullptr, nullptr, FALSE,
         CREATE_SUSPENDED, nullptr, workDir.c_str(), &si, &pi))
     {
+        if (steam)
+        {
+            CleanupSteamExe(exePath, gameDir, createdFolder);
+            if (createdManifest)
+                fs::remove(manifestPath, ec);
+        }
         SetStatus("Could not start the game (error " + std::to_string(GetLastError()) + ").", true);
         return false;
     }
@@ -160,10 +274,15 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
 
     Session s;
     s.gameName = game.name;
-    s.gameDir = paths::GamesDir() / game.FolderName();
+    s.gameDir = gameDir;
     s.process = pi.hProcess;
     s.pid = pi.dwProcessId;
     s.started = std::chrono::steady_clock::now();
+    s.steam = steam;
+    s.exePath = exePath;
+    s.createdFolder = createdFolder;
+    s.manifest = manifestPath;
+    s.createdManifest = createdManifest;
     if (autoStopSeconds > 0)
     {
         s.hasEnd = true;
@@ -192,7 +311,18 @@ void Simulator::Remove(size_t index, bool terminate)
         CloseHandle(h);
     }
     if (deleteOnStop)
-        RemoveWithRetry(s.gameDir);
+    {
+        if (s.steam)
+            CleanupSteamExe(s.exePath, s.gameDir, s.createdFolder);
+        else
+            RemoveWithRetry(s.gameDir);
+
+        if (s.createdManifest)
+        {
+            std::error_code ec;
+            fs::remove(s.manifest, ec);          // only the manifest we wrote ourselves
+        }
+    }
 }
 
 void Simulator::Stop(size_t index)

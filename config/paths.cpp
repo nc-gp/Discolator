@@ -27,6 +27,7 @@ namespace paths
 
     fs::path ConfigFile() { return ExeDir() / L"config.json"; }
     fs::path GameListCacheFile() { return ExeDir() / L"detectable_cache.json"; }
+    fs::path CustomGamesFile() { return ExeDir() / L"custom_games.json"; }
 
     std::string ToUtf8(const fs::path& p)
     {
