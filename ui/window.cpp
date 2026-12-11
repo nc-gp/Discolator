@@ -9,6 +9,7 @@
 
 #include <d3d11.h>
 #include <windowsx.h>
+#include "app.h"
 
 #pragma comment(lib, "d3d11.lib")
 #pragma comment(lib, "shell32.lib")
@@ -304,6 +305,10 @@ LRESULT CALLBACK Window::WndProc(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lPar
         return TRUE;
     }
     break;
+    case WM_ENDSESSION:
+    if (wParam)   // TRUE = the session really is ending
+        AppShutdown();
+    return 0;
     case WM_DESTROY:
     if (self) self->RemoveTrayIcon();
         PostQuitMessage(0);

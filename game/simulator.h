@@ -16,6 +16,11 @@ struct Session
     std::chrono::steady_clock::time_point started;
     std::chrono::steady_clock::time_point endAt;   // valid if hasEnd
     bool                  hasEnd = false;
+    bool                  steam = false;           // exe lives in <Steam>\steamapps\common
+    std::filesystem::path exePath;                 // the fake exe
+    bool                  createdFolder = false;   // we created the game folder
+    std::filesystem::path manifest;                // steamapps\appmanifest_<id>.acf (empty = none)
+    bool                  createdManifest = false; // we wrote it, so we may delete it
 };
 
 std::string FormatHMS(long long seconds);   // 3725 -> "01:02:05"
