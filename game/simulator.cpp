@@ -58,8 +58,12 @@ namespace
         }
 
         // fs::remove only deletes EMPTY folders, so a real installation is never touched.
-        for (fs::path p = exe.parent_path(); p != gameDir && p != p.parent_path(); p = p.parent_path())
-            fs::remove(p, ec);
+        // Only walk up while the exe is actually inside gameDir (guards against odd cached paths).
+        const fs::path relParent = exe.parent_path().lexically_relative(gameDir);
+        const bool insideGameDir = !relParent.empty() && *relParent.begin() != L"..";
+        if (insideGameDir)
+            for (fs::path p = exe.parent_path(); p != gameDir && p != p.parent_path(); p = p.parent_path())
+                fs::remove(p, ec);
         if (createdFolder)
             fs::remove(gameDir, ec);
     }
@@ -188,12 +192,20 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
     // Leftover of a crashed run: the folder holds only our stub exe -> it is ours.
     if (steam && !createdFolder && fs::exists(exePath, ec))
     {
-    size_t files = 0;
-    for (const auto& e : fs::recursive_directory_iterator(gameDir, ec))
-        if (e.is_regular_file(ec))
-            ++files;
-    if (files == 1)
-        createdFolder = true;
+        size_t files = 0;
+        try
+        {
+            for (const auto& e : fs::recursive_directory_iterator(
+                     gameDir, fs::directory_options::skip_permission_denied, ec))
+                if (e.is_regular_file(ec))
+                    ++files;
+        }
+        catch (...)
+        {
+            files = 0;   // unreadable folder: never claim it as ours
+        }
+        if (files == 1)
+            createdFolder = true;
     }
     fs::create_directories(exePath.parent_path(), ec);
 

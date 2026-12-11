@@ -400,7 +400,19 @@ bool ConvertDetectableList(const std::string& rawJson, std::string& cacheJson,
             if (exes.empty() || item["name"].get<std::string>().empty())
                 continue;
 
-            out.push_back({ { "name", item["name"] }, { "executables", exes } });
+            json entry = { { "name", item["name"] }, { "executables", exes } };
+            if (item.contains("steam_appid"))
+            {
+                std::string appId;
+                const json& a = item["steam_appid"];
+                if (a.is_string())
+                    appId = a.get<std::string>();
+                else if (a.is_number_unsigned())
+                    appId = std::to_string(a.get<unsigned long long>());
+                if (IsDigits(appId))
+                    entry["steam_appid"] = appId;
+            }
+            out.push_back(std::move(entry));
         }
 
         if (out.empty())

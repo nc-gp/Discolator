@@ -263,10 +263,10 @@ namespace
         {
             const Game& sel = g.games[g.selected];
             if (!sel.steamAppId.empty())
-            ImGui::TextDisabled("Steam game (AppID %s): exe goes to steamapps\\common\\%s",
-                sel.steamAppId.c_str(), paths::ToUtf8(sel.RelativeExePath()).c_str());
-                else
-                    ImGui::TextDisabled("Will create: games\\%s", paths::ToUtf8(sel.RelativeExePath()).c_str());
+                ImGui::TextDisabled("Steam game (AppID %s): exe goes to steamapps\\common\\%s",
+                    sel.steamAppId.c_str(), paths::ToUtf8(sel.RelativeExePath()).c_str());
+            else
+                ImGui::TextDisabled("Will create: games\\%s", paths::ToUtf8(sel.RelativeExePath()).c_str());
         }
         else
             ImGui::TextDisabled("Select a game (double-click to start it).");
