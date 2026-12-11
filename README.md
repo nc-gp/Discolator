@@ -25,6 +25,10 @@
 
 - Game list pulled directly from Discord's detectable applications API
 - Search and start any game in the list — no installation required
+- Add **custom games** — any name and executable path, even if Discord doesn't list it
+- Optional **Steam AppID + manifest** support: places the fake exe in the Steam library and writes an `appmanifest_<id>.acf` while the session runs
+- Automatically deletes the fake game executables when a session stops, including Steam files it created
+- Recognizes and cleans up leftovers from a crash or logoff on the next start
 - Auto-stop after a preset duration (15 min to 8 hours) or a custom time
 - Minimize to the system tray; optional **Start with Windows** (launches minimized)
 - Optional hiding of the taskbar button (experimental)
@@ -43,8 +47,9 @@
 1. Download the latest [release](https://github.com/nc-gp/Discolator/releases/latest).
 2. Put `Discolator.exe` in a writable folder (for example `Documents\Discolator`) and run it. No installer needed — do not use `Program Files`, because settings are stored next to the exe.
 3. Wait for the game list to load (or press **Download fresh list**), then search for a game.
-4. Select a game and press **Start simulating** (or double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
-5. Press **Stop all** or wait for the auto-stop timer when you are done.
+4. If a game is missing, expand **Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam).
+5. Select a game and press **Start simulating** (or double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
+6. Press **Stop all** or wait for the auto-stop timer when you are done.
 
 Settings such as **Auto-stop after**, **Delete fake exe when game stops**, **Hide taskbar button** and **Start with Windows** can be found in the Settings section.
 
@@ -58,6 +63,11 @@ it with the executable path Discord expects for that game. Discord detects the
 process and reports the game as running. When the session ends, the stub is
 terminated and (optionally) its folder is deleted.
 
+Games with a Steam AppID use the Steam library instead: the stub is created under
+`steamapps\common\<Game Name>` and a matching `appmanifest_<id>.acf` is written for
+as long as the session runs. Only files created by Discolator are removed on stop,
+so a real installation is never touched.
+
 ## Files and data
 
 Discolator is portable: everything is stored next to `Discolator.exe`.
@@ -65,6 +75,7 @@ Discolator is portable: everything is stored next to `Discolator.exe`.
 | Path | Purpose |
 | --- | --- |
 | `config.json` | UI settings (auto-stop, delete on stop, hide taskbar) |
+| `custom_games.json` | Games you added with **Add custom game** (including optional Steam AppIDs/manifests) |
 | `detectable_cache.json` | Cached game list from Discord's API |
 | `games/` | Generated game folders and stub executables (`_stub/` holds the master copy) |
 
@@ -98,6 +109,11 @@ game from Discolator, and give it 5–10 seconds. Auto-stop has a built-in
 **Why does auto-stop run slightly longer than the selected time?**
 The session stops at the chosen duration plus 6 seconds, so Discord has time to
 detect the game before the process disappears.
+
+**I added a custom game, but the quest still doesn't complete.**
+For Steam quests, make sure the Steam AppID is correct and Steam is installed, then
+refresh Discord with <kbd>Ctrl</kbd>+<kbd>R</kbd>. The custom exe path must match the
+name Discord expects for the game.
 
 **Does it work if I put Discolator in Program Files?**
 No. The app writes `config.json`, the game list cache and the `games/` folder next
