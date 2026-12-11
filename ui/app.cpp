@@ -46,6 +46,7 @@ namespace
         bool                customManifest = false;
         char                customAppId[16] = {};
         char                customManifestText[1024] = {};
+        std::string         customError;      // shown inside the "Add custom game" popup
     };
     AppState g;
 
@@ -189,6 +190,70 @@ namespace
         ImGui::Dummy(ImVec2(w, h));
     }
 
+    // -------------------------------------------------- add custom game popup
+    void DrawCustomGamePopup()
+    {
+        ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+        if (!ImGui::BeginPopupModal("Add custom game", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            return;
+
+        const float fieldWidth = ImGui::GetFontSize() * 28.0f;
+
+        ImGui::SetNextItemWidth(fieldWidth);
+        ImGui::InputTextWithHint("##customName", "Game name (e.g. Marathon)", g.customName, sizeof(g.customName));
+        ImGui::SetNextItemWidth(fieldWidth);
+        ImGui::InputTextWithHint("##customExe", "Exe path (e.g. Marathon.exe or x64\\Marathon.exe)", g.customExe, sizeof(g.customExe));
+
+        ImGui::Checkbox("Create Steam manifest (needed by some quests)", &g.customManifest);
+        if (g.customManifest)
+        {
+            ImGui::SetNextItemWidth(fieldWidth);
+            ImGui::InputTextWithHint("##customAppId", "Steam AppID (e.g. 3065800)", g.customAppId, sizeof(g.customAppId));
+            if (ImGui::SmallButton("Insert template"))
+            {
+                Game tmp;
+                tmp.name = g.customName;
+                tmp.steamAppId = g.customAppId;
+                std::snprintf(g.customManifestText, sizeof(g.customManifestText), "%s", tmp.DefaultManifest().c_str());
+            }
+            ImGui::SameLine();
+            ImGui::TextDisabled("Empty = default template");
+            ImGui::InputTextMultiline("##customManifest", g.customManifestText, sizeof(g.customManifestText),
+                ImVec2(fieldWidth, ImGui::GetTextLineHeight() * 6));
+        }
+
+        if (!g.customError.empty())
+            ImGui::TextColored(kBad, "%s", g.customError.c_str());
+
+        if (ImGui::Button("Add game", ImVec2(ImGui::GetFontSize() * 6, 0)))
+        {
+            std::string error;
+            if (SaveCustomGame(paths::CustomGamesFile(), g.customName, g.customExe,
+                g.customManifest ? g.customAppId : "", g.customManifest ? g.customManifestText : "", error))
+            {
+                const std::string added = g.customName;
+                ReloadGames();
+                g.sim.SetStatus("Added " + added + ".", false);
+                g.customName[0] = '\0';
+                g.customExe[0] = '\0';
+                g.customAppId[0] = '\0';
+                g.customManifestText[0] = '\0';
+                g.customManifest = false;
+                g.customError.clear();
+                ImGui::CloseCurrentPopup();
+            }
+            else
+            {
+                g.customError = error;
+            }
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel"))
+            ImGui::CloseCurrentPopup();
+
+        ImGui::EndPopup();
+    }
+
     // ----------------------------------------------------- search + game list
     void DrawGameList()
     {
@@ -199,9 +264,16 @@ namespace
             std::snprintf(count, sizeof(count), "%d games", (int)g.games.size());
         SectionLabel("GAMES", count);
 
-        ImGui::SetNextItemWidth(-FLT_MIN);
+        const float addButtonWidth = ImGui::CalcTextSize("+ Add custom game").x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        ImGui::SetNextItemWidth(-(addButtonWidth + ImGui::GetStyle().ItemSpacing.x));
         if (ImGui::InputTextWithHint("##search", "Search games...", g.search, sizeof(g.search)))
             g.filterDirty = true;
+        ImGui::SameLine();
+        if (ImGui::Button("+ Add custom game"))
+        {
+            g.customError.clear();
+            ImGui::OpenPopup("Add custom game");
+        }
         if (g.filterDirty)
             RebuildFilter();
 
@@ -253,6 +325,8 @@ namespace
             }
         }
         ImGui::EndChild();
+
+        DrawCustomGamePopup();
     }
 
     // ------------------------------------------------------ start / stop all
@@ -396,52 +470,6 @@ namespace
                 {
                     c.Sanitize();
                     changed = true;
-                }
-            }
-
-            if (ImGui::CollapsingHeader("Add custom game"))
-            {
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                ImGui::InputTextWithHint("##customName", "Game name (e.g. Marathon)", g.customName, sizeof(g.customName));
-                ImGui::SetNextItemWidth(-FLT_MIN);
-                ImGui::InputTextWithHint("##customExe", "Exe path (e.g. Marathon.exe or x64\\Marathon.exe)", g.customExe, sizeof(g.customExe));
-
-                ImGui::Checkbox("Create Steam manifest (needed by some quests)", &g.customManifest);
-                if (g.customManifest)
-                {
-                    ImGui::SetNextItemWidth(-FLT_MIN);
-                    ImGui::InputTextWithHint("##customAppId", "Steam AppID (e.g. 3065800)", g.customAppId, sizeof(g.customAppId));
-                    if (ImGui::SmallButton("Insert template"))
-                    {
-                        Game tmp;
-                        tmp.name = g.customName;
-                        tmp.steamAppId = g.customAppId;
-                        std::snprintf(g.customManifestText, sizeof(g.customManifestText), "%s", tmp.DefaultManifest().c_str());
-                    }
-                    ImGui::SameLine();
-                    ImGui::TextDisabled("Empty = default template");
-                    ImGui::InputTextMultiline("##customManifest", g.customManifestText, sizeof(g.customManifestText),
-                        ImVec2(-FLT_MIN, ImGui::GetTextLineHeight() * 6));
-                }
-
-                if (ImGui::Button("Add game"))
-                {
-                    std::string error;
-                    if (SaveCustomGame(paths::CustomGamesFile(), g.customName, g.customExe,
-                        g.customManifest ? g.customAppId : "", g.customManifest ? g.customManifestText : "", error))
-                    {
-                        ReloadGames();
-                        g.sim.SetStatus(std::string("Added ") + g.customName + ".", false);
-                        g.customName[0] = '\0';
-                        g.customExe[0] = '\0';
-                        g.customAppId[0] = '\0';
-                        g.customManifestText[0] = '\0';
-                        g.customManifest = false;
-                    }
-                    else
-                    {
-                        g.sim.SetStatus(error, true);
-                    }
                 }
             }
         }

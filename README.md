@@ -47,7 +47,7 @@
 1. Download the latest [release](https://github.com/nc-gp/Discolator/releases/latest).
 2. Put `Discolator.exe` in a writable folder (for example `Documents\Discolator`) and run it. No installer needed — do not use `Program Files`, because settings are stored next to the exe.
 3. Wait for the game list to load (or press **Download fresh list**), then search for a game.
-4. If a game is missing, expand **Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam).
+4. If a game is missing, click **+ Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam).
 5. Select a game and press **Start simulating** (or double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
 6. Press **Stop all** or wait for the auto-stop timer when you are done.
 
