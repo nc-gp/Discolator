@@ -41,6 +41,13 @@ bool IsDigits(const std::string& s)
 
 std::filesystem::path Game::FolderName() const
 {
+    if (exeHasFolder && !executables.empty())
+    {
+        std::string exe = executables.front();
+        const size_t slash = exe.find_first_of("/\\");
+        if (slash != std::string::npos && slash > 0)
+            return paths::FromUtf8(exe.substr(0, slash));
+    }
     return paths::FromUtf8(SafeFolderName(name));
 }
 
@@ -64,7 +71,11 @@ std::filesystem::path Game::RelativeExePath() const
     if (!exe.empty() && exe.front() == '>')   // '>' = "must match exactly", not part of the name
         exe.erase(exe.begin());
 
-    // Entries can contain sub folders ("bf1/bf1.exe"); path handles the '/' for us.
+    // the exe path already contains the game folder: use it as it is.
+    if (exeHasFolder && exe.find_first_of("/\\") != std::string::npos)
+        return paths::FromUtf8(exe).make_preferred();
+
+    // entries can contain sub folders ("bf1/bf1.exe"); path handles the '/' for us.
     std::filesystem::path p = FolderName() / paths::FromUtf8(exe);
     return p.make_preferred();
 }
@@ -144,6 +155,9 @@ GameListResult LoadGameList(const std::filesystem::path& file)
             if (!g.steamAppId.empty() && item.contains("manifest") && item["manifest"].is_string())
                 g.manifest = item["manifest"].get<std::string>();
 
+            if (item.contains("exe_includes_folder") && item["exe_includes_folder"].is_boolean())
+                g.exeHasFolder = item["exe_includes_folder"].get<bool>();
+
             if (g.name.empty() || g.executables.empty())
                 continue;
 
@@ -205,6 +219,9 @@ void AddCustomGames(GameListResult& result, const std::filesystem::path& file)
                 if (e.is_string())
                     g.executables.push_back(e.get<std::string>());
 
+            if (item.contains("exe_includes_folder") && item["exe_includes_folder"].is_boolean())
+                g.exeHasFolder = item["exe_includes_folder"].get<bool>();
+
             // --- steam_appid + manifest (same as in LoadGameList) ---
             if (item.contains("steam_appid"))
             {
@@ -242,7 +259,7 @@ void AddCustomGames(GameListResult& result, const std::filesystem::path& file)
 }
 
 bool SaveCustomGame(const std::filesystem::path& file, std::string name, std::string exe,
-    std::string steamAppId, std::string manifest, std::string& error)
+    std::string steamAppId, std::string manifest, bool exeHasFolder, std::string& error)
 {
     auto trim = [](std::string& s)
         {
@@ -296,6 +313,12 @@ bool SaveCustomGame(const std::filesystem::path& file, std::string name, std::st
         start = end + 1;
     }
 
+    if (exeHasFolder && exe.find('/') == std::string::npos)
+    {
+        error = "With this option the exe path must start with the game folder, e.g. STRANGER THAN HEAVEN\\game.exe.";
+        return false;
+    }
+
     if (!steamAppId.empty() && !IsDigits(steamAppId))
     {
         error = "The Steam AppID must be a number (e.g. 3065800).";
@@ -338,6 +361,8 @@ bool SaveCustomGame(const std::filesystem::path& file, std::string name, std::st
     }
 
     json entry = { { "name", name }, { "executables", json::array({ exe }) } };
+    if (exeHasFolder)
+        entry["exe_includes_folder"] = true;
     if (!steamAppId.empty())
         entry["steam_appid"] = steamAppId;
     if (!manifest.empty())
