@@ -55,8 +55,17 @@ bool Window::Create(const wchar_t* title, int width, int height, bool startInTra
     int w = (int)(width * dpiScale);
     int h = (int)(height * dpiScale);
 
-    int x = (GetSystemMetrics(SM_CXSCREEN) - w) / 2;
-    int y = (GetSystemMetrics(SM_CYSCREEN) - h) / 2;
+    // Center inside the primary monitor's work area and never grow past it.
+    RECT work = {};
+    SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+    const int workW = work.right - work.left;
+    const int workH = work.bottom - work.top;
+    const int margin = (int)(20 * dpiScale);
+    if (w > workW - margin * 2) w = workW - margin * 2;
+    if (h > workH - margin * 2) h = workH - margin * 2;
+
+    int x = work.left + (workW - w) / 2;
+    int y = work.top + (workH - h) / 2;
 
     taskbarCreatedMsg_ = RegisterWindowMessageW(L"TaskbarCreated");
     EnableDarkMenus();
@@ -64,6 +73,21 @@ bool Window::Create(const wchar_t* title, int width, int height, bool startInTra
     hwnd_ = CreateWindowW(wc_.lpszClassName, title, WS_POPUP, x, y, w, h, nullptr, nullptr, wc_.hInstance, this);
     if (!hwnd_)
         return false;
+
+    // Rounded window corners on Windows 11 (silently ignored on Windows 10).
+    if (HMODULE dwm = LoadLibraryW(L"dwmapi.dll"))
+    {
+        using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+        auto setAttribute = reinterpret_cast<DwmSetWindowAttributeFn>(
+            GetProcAddress(dwm, "DwmSetWindowAttribute"));
+        if (setAttribute)
+        {
+            const DWORD kDwmwaWindowCornerPreference = 33;
+            const int kDwmwcpRound = 2;
+            setAttribute(hwnd_, kDwmwaWindowCornerPreference, &kDwmwcpRound, sizeof(kDwmwcpRound));
+        }
+        FreeLibrary(dwm);
+    }
 
     s_active_ = this;
 

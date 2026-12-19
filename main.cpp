@@ -14,7 +14,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
     const bool startInTray = wcsstr(GetCommandLineW(), L"--tray") != nullptr;
 
     Window window;
-    if (!window.Create(L"Discolator", 580, 800, startInTray))
+    if (!window.Create(L"Discolator", 920, 880, startInTray))
     {
         MessageBoxW(nullptr, L"Could not create the window / Direct3D device.", L"Discolator", MB_ICONERROR);
         return 1;
@@ -22,7 +22,7 @@ int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int)
 
     AppInit();
 
-    const float clearColor[4] = { 0.07f, 0.08f, 0.13f, 1.0f };
+    const float clearColor[4] = { 0.039f, 0.043f, 0.082f, 1.0f };
 
     while (window.PumpMessages())
     {

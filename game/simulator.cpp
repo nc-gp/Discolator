@@ -5,8 +5,11 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstdint>
+#include <cwctype>
 #include <fstream>
 #include <iterator>
+#include <set>
 
 #pragma comment(lib, "advapi32.lib")
 
@@ -29,21 +32,190 @@ namespace
         }
     }
 
-    // <Steam>\steamapps from the registry (the main Steam folder).
-    bool FindSteamApps(fs::path& steamApps)
+    fs::path NormalizeDir(const fs::path& p)
     {
+        std::wstring s = p.lexically_normal().wstring();
+        while (s.size() > 1 && (s.back() == L'\\' || s.back() == L'/'))
+        {
+            if (s.size() == 3 && s[1] == L':')   // "C:\\" drive root
+                break;
+            s.pop_back();
+        }
+        return fs::path(s);
+    }
+
+    std::wstring LowerPathKey(const fs::path& p)
+    {
+        std::wstring key = NormalizeDir(p).wstring();
+        std::transform(key.begin(), key.end(), key.begin(),
+            [](wchar_t c) { return (wchar_t)towlower(c); });
+        return key;
+    }
+
+    // ---- tiny libraryfolders.vdf reader (quoted keys/values and "{}" blocks)
+    void SkipVdfSpace(const std::string& s, size_t& i)
+    {
+        for (;;)
+        {
+            while (i < s.size() && (unsigned char)s[i] <= ' ')
+                ++i;
+            if (i + 1 < s.size() && s[i] == '/' && s[i + 1] == '/')
+            {
+                i += 2;
+                while (i < s.size() && s[i] != '\n')
+                    ++i;
+                continue;
+            }
+            break;
+        }
+    }
+
+    bool ReadVdfString(const std::string& s, size_t& i, std::string& out)
+    {
+        SkipVdfSpace(s, i);
+        if (i >= s.size() || s[i] != '"')
+            return false;
+        ++i;
+        out.clear();
+        while (i < s.size() && s[i] != '"')
+        {
+            char c = s[i++];
+            if (c == '\\' && i < s.size())
+            {
+                const char e = s[i++];
+                switch (e)
+                {
+                case 'n': out += '\n'; break;
+                case 't': out += '\t'; break;
+                case 'r': out += '\r'; break;
+                case '\\': out += '\\'; break;
+                case '"': out += '"';  break;
+                default:  out += '\\'; out += e; break;   // tolerate unescaped backslashes
+                }
+            }
+            else
+                out += c;
+        }
+        if (i >= s.size() || s[i] != '"')
+            return false;
+        ++i;
+        return true;
+    }
+
+    bool IsDigitsKey(const std::string& s)
+    {
+        return !s.empty() && std::all_of(s.begin(), s.end(),
+            [](char c) { return c >= '0' && c <= '9'; });
+    }
+
+    void ParseVdfObject(const std::string& s, size_t& i, std::vector<std::string>& libraryPaths, int depth)
+    {
+        if (depth > 16)
+            return;
+        for (;;)
+        {
+            SkipVdfSpace(s, i);
+            if (i >= s.size())
+                return;
+            if (s[i] == '}')
+            {
+                ++i;
+                return;
+            }
+            std::string key;
+            if (!ReadVdfString(s, i, key))
+            {
+                ++i;                            // tolerate an unexpected character
+                continue;
+            }
+            SkipVdfSpace(s, i);
+            if (i >= s.size())
+                return;
+            if (s[i] == '{')
+            {
+                ++i;
+                ParseVdfObject(s, i, libraryPaths, depth + 1);
+                continue;
+            }
+            std::string value;
+            if (!ReadVdfString(s, i, value))
+                continue;
+            if (ToLowerAscii(key) == "path" && !value.empty())
+                libraryPaths.push_back(value);  // current format: "path" "D:\\SteamLibrary"
+            else if (IsDigitsKey(key) && value.find(':') != std::string::npos)
+                libraryPaths.push_back(value);  // old format: "1" "D:\\SteamLibrary"
+        }
+    }
+
+    std::vector<std::string> ParseLibraryFolderPaths(const std::string& text)
+    {
+        std::vector<std::string> paths;
+        size_t i = 0;
+        SkipVdfSpace(text, i);
+        std::string rootKey;
+        if (!ReadVdfString(text, i, rootKey))
+            return paths;
+        SkipVdfSpace(text, i);
+        if (i >= text.size() || text[i] != '{')
+            return paths;
+        ++i;
+        ParseVdfObject(text, i, paths, 0);
+        return paths;
+    }
+
+    void AddSteamLibrary(std::vector<fs::path>& out, std::set<std::wstring>& seen, const fs::path& library)
+    {
+        fs::path lib = NormalizeDir(library);
+        if (lib.empty() || !lib.is_absolute())
+            return;
+
+        fs::path steamApps = lib;
+        if (LowerPathKey(steamApps.filename()) != L"steamapps")
+            steamApps = steamApps / L"steamapps";
+
+        std::error_code ec;
+        if (!fs::is_directory(steamApps, ec))
+            return;
+
+        const std::wstring key = LowerPathKey(steamApps);
+        if (seen.insert(key).second)
+            out.push_back(steamApps);
+    }
+
+    // Every Steam library's steamapps folder: the main one from the registry first,
+    // then the extra libraries listed in libraryfolders.vdf (new and old locations).
+    bool FindSteamLibraries(std::vector<fs::path>& out)
+    {
+        out.clear();
+        std::set<std::wstring> seen;
+
         wchar_t buf[1024] = {};
         DWORD   size = sizeof(buf);
         if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath",
             RRF_RT_REG_SZ, nullptr, buf, &size) != ERROR_SUCCESS)
             return false;
 
-        fs::path p = fs::path(buf).make_preferred() / L"steamapps";
-        std::error_code ec;
-        if (!fs::is_directory(p, ec))
-            return false;
-        steamApps = p;
-        return true;
+        const fs::path steamRoot = NormalizeDir(fs::path(buf));
+        AddSteamLibrary(out, seen, steamRoot);
+
+        const fs::path vdfFiles[] = {
+            steamRoot / L"steamapps" / L"libraryfolders.vdf",
+            steamRoot / L"config" / L"libraryfolders.vdf",
+        };
+        for (const fs::path& vdf : vdfFiles)
+        {
+            std::ifstream in(vdf, std::ios::binary);
+            if (!in)
+                continue;
+            std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            if (text.size() >= 3 && (unsigned char)text[0] == 0xEF &&
+                (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF)
+                text.erase(0, 3);
+
+            for (const std::string& entry : ParseLibraryFolderPaths(text))
+                AddSteamLibrary(out, seen, paths::FromUtf8(entry));
+        }
+        return !out.empty();
     }
 
     // Removes only what Discolator created in the Steam folder. Never remove_all there.
@@ -159,21 +331,84 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
     }
 
     // Normal games live in <program folder>\games. Games with a Steam AppID go to
-    // <Steam>\steamapps\common, with a small appmanifest in <Steam>\steamapps.
+    // a Steam library's steamapps\common, with a small appmanifest in that library's steamapps.
     const bool steam = !game.steamAppId.empty();
     fs::path baseDir = paths::GamesDir();
     fs::path manifestPath;
+    std::string manifestText;
     if (steam)
     {
-        fs::path steamApps;
-        if (!FindSteamApps(steamApps))
+        std::vector<fs::path> libraries;
+        if (!FindSteamLibraries(libraries))
         {
             SetStatus("Steam folder not found (is Steam installed?).", true);
             return false;
         }
+
+        manifestText = game.manifest.empty() ? game.DefaultManifest() : game.manifest;
+        const std::wstring manifestName = L"appmanifest_" +
+            std::wstring(game.steamAppId.begin(), game.steamAppId.end()) + L".acf";
+
+        std::error_code sizeEc;
+        const std::uintmax_t masterSize = fs::file_size(master, sizeEc);
+
+        auto sameAsMaster = [&](const fs::path& file)
+        {
+            std::error_code e;
+            return fs::exists(file, e) && !e && fs::file_size(file, e) == masterSize && !e;
+        };
+
+        // Prefer a library that already has our leftover (matching manifest or stub exe),
+        // then the library that already has an appmanifest for this AppID (a real install:
+        // don't create a duplicate manifest in another library), then the first free library.
+        fs::path steamApps;
+        fs::path manifestLibrary;
+        fs::path leftoverLibrary;
+        fs::path conflictingExe;
+        for (const fs::path& lib : libraries)
+        {
+            const fs::path manifest = lib / manifestName;
+            std::ifstream in(manifest, std::ios::binary);
+            if (in)
+            {
+                const std::string existing((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+                if (existing == manifestText)
+                {
+                    steamApps = lib;
+                    break;
+                }
+                if (manifestLibrary.empty())
+                    manifestLibrary = lib;
+            }
+            if (leftoverLibrary.empty() && sameAsMaster(lib / L"common" / relative))
+                leftoverLibrary = lib;
+        }
+        if (steamApps.empty())
+            steamApps = !manifestLibrary.empty() ? manifestLibrary : leftoverLibrary;
+        if (steamApps.empty())
+        {
+            for (const fs::path& lib : libraries)
+            {
+                const fs::path exe = lib / L"common" / relative;
+                std::error_code e;
+                const bool exists = fs::exists(exe, e);
+                if (!exists || sameAsMaster(exe))
+                {
+                    steamApps = lib;
+                    break;
+                }
+                if (conflictingExe.empty())
+                    conflictingExe = exe;
+            }
+        }
+        if (steamApps.empty())
+        {
+            SetStatus("A different file already exists at " + paths::ToUtf8(conflictingExe) + " - not touching it.", true);
+            return false;
+        }
+
         baseDir = steamApps / L"common";
-        manifestPath = steamApps / (L"appmanifest_" +
-            std::wstring(game.steamAppId.begin(), game.steamAppId.end()) + L".acf");
+        manifestPath = steamApps / manifestName;
     }
 
     std::error_code ec;
@@ -232,7 +467,7 @@ bool Simulator::Start(const Game& game, int autoStopSeconds, bool hideTaskbar)
     bool createdManifest = false;
     if (steam)
     {
-        const std::string text = game.manifest.empty() ? game.DefaultManifest() : game.manifest;
+        const std::string& text = manifestText;
         if (!fs::exists(manifestPath, ec))
         {
             std::ofstream out(manifestPath, std::ios::binary | std::ios::trunc);

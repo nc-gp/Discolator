@@ -25,8 +25,8 @@
 
 - Game list pulled directly from Discord's detectable applications API
 - Search and start any game in the list — no installation required
-- Add **custom games** — any name and executable path, even if Discord doesn't list it
-- Optional **Steam AppID + manifest** support: places the fake exe in the Steam library and writes an `appmanifest_<id>.acf` while the session runs
+- Add **custom games** — any name and executable path, even if Discord doesn't list it; optionally the exe path can already include the game folder
+- Optional **Steam AppID + manifest** support: places the fake exe in the right Steam library (all libraries listed in `libraryfolders.vdf` are searched) and writes an `appmanifest_<id>.acf` while the session runs
 - Automatically deletes the fake game executables when a session stops, including Steam files it created
 - Recognizes and cleans up leftovers from a crash or logoff on the next start
 - Auto-stop after a preset duration (15 min to 8 hours) or a custom time
@@ -47,7 +47,7 @@
 1. Download the latest [release](https://github.com/nc-gp/Discolator/releases/latest).
 2. Put `Discolator.exe` in a writable folder (for example `Documents\Discolator`) and run it. No installer needed — do not use `Program Files`, because settings are stored next to the exe.
 3. Wait for the game list to load (or press **Download fresh list**), then search for a game.
-4. If a game is missing, click **+ Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam).
+4. If a game is missing, click **+ Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam). If the exe path must already start with the game folder (for example `GameFolder\game.exe`), enable **Exe path includes the game folder**.
 5. Select a game and press **Start simulating** (or double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
 6. Press **Stop all** or wait for the auto-stop timer when you are done.
 
@@ -63,10 +63,14 @@ it with the executable path Discord expects for that game. Discord detects the
 process and reports the game as running. When the session ends, the stub is
 terminated and (optionally) its folder is deleted.
 
-Games with a Steam AppID use the Steam library instead: the stub is created under
+Games with a Steam AppID use a Steam library instead: the stub is created under
 `steamapps\common\<Game Name>` and a matching `appmanifest_<id>.acf` is written for
-as long as the session runs. Only files created by Discolator are removed on stop,
-so a real installation is never touched.
+as long as the session runs. Every library listed in `libraryfolders.vdf` is
+considered; Discolator prefers the library that already has its leftover or the
+game's existing manifest (so it never creates a duplicate manifest in another
+library), otherwise it uses the first library where the target path is free. Only
+files created by Discolator are removed on stop, so a real installation is never
+touched.
 
 ## Files and data
 
@@ -75,7 +79,7 @@ Discolator is portable: everything is stored next to `Discolator.exe`.
 | Path | Purpose |
 | --- | --- |
 | `config.json` | UI settings (auto-stop, delete on stop, hide taskbar) |
-| `custom_games.json` | Games you added with **Add custom game** (including optional Steam AppIDs/manifests) |
+| `custom_games.json` | Games you added with **Add custom game** (including optional Steam AppIDs/manifests and `exe_includes_folder`) |
 | `detectable_cache.json` | Cached game list from Discord's API |
 | `games/` | Generated game folders and stub executables (`_stub/` holds the master copy) |
 
