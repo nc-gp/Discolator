@@ -19,7 +19,15 @@
   <a href="https://github.com/nc-gp/Discolator/releases/latest"><b>Download the latest release →</b></a>
 </p>
 
-![Discolator screenshot](docs/screenshot.png)
+## Screenshots
+
+<p align="center">
+  <img src="docs/screenshot.png" alt="Discolator main window" width="820">
+</p>
+
+| Settings | Add custom game |
+| :---: | :---: |
+| <img src="docs/screenshot-settings.png" alt="Settings dialog"> | <img src="docs/screenshot-custom-game.png" alt="Add custom game dialog"> |
 
 ## Features
 
@@ -32,9 +40,8 @@
 - Auto-stop after a preset duration (15 min to 8 hours) or a custom time
 - Minimize to the system tray; optional **Start with Windows** (launches minimized)
 - Optional hiding of the taskbar button (experimental)
-- Automatically deletes the fake game executables when a session stops
 - Portable — no installer, all data lives next to the executable
-- Native Windows UI (Dear ImGui + Direct3D 11)
+- Native Windows UI (Dear ImGui + Direct3D 11) with a two-column library/running layout, settings and custom-game dialogs, and tray integration
 
 ## Requirements
 
@@ -46,12 +53,12 @@
 
 1. Download the latest [release](https://github.com/nc-gp/Discolator/releases/latest).
 2. Put `Discolator.exe` in a writable folder (for example `Documents\Discolator`) and run it. No installer needed — do not use `Program Files`, because settings are stored next to the exe.
-3. Wait for the game list to load (or press **Download fresh list**), then search for a game.
-4. If a game is missing, click **+ Add custom game** and enter its name and exe path (plus the Steam AppID if the quest checks Steam). If the exe path must already start with the game folder (for example `GameFolder\game.exe`), enable **Exe path includes the game folder**.
-5. Select a game and press **Start simulating** (or double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
+3. Wait for the game list to load (open Settings to press **Download fresh list** if needed), then search for a game.
+4. If a game is missing, click the **+** button next to the search field and enter its name and exe path (plus the Steam AppID if the quest checks Steam). If the exe path must already start with the game folder (for example `GameFolder\game.exe`), enable **Exe path includes the game folder**.
+5. Select a game and press **Start simulating selected** (or click its play button / double-click it). Keep Discord running; after a few seconds it should show the game as your activity.
 6. Press **Stop all** or wait for the auto-stop timer when you are done.
 
-Settings such as **Auto-stop after**, **Delete fake exe when game stops**, **Hide taskbar button** and **Start with Windows** can be found in the Settings section.
+**Auto-stop after** is available directly in the main window. The rest of the settings — **Delete fake exe when game stops**, **Clean folder**, **Hide taskbar button**, **Start with Windows**, **Reload list** and **Download fresh list** — are in the Settings dialog opened with the gear button.
 
 ## How it works
 
@@ -117,7 +124,8 @@ detect the game before the process disappears.
 **I added a custom game, but the quest still doesn't complete.**
 For Steam quests, make sure the Steam AppID is correct and Steam is installed, then
 refresh Discord with <kbd>Ctrl</kbd>+<kbd>R</kbd>. The custom exe path must match the
-name Discord expects for the game.
+name Discord expects for the game — enable **Exe path includes the game folder** if
+the path already starts with the folder name.
 
 **Does it work if I put Discolator in Program Files?**
 No. The app writes `config.json`, the game list cache and the `games/` folder next
